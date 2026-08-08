@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>quirk-ledger · prototype</title>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<style>
+:root{
+  --bg:#0e1116; --panel:#161b22; --panel2:#1c222b; --line:#2a313c;
+  --fg:#d7dde5; --dim:#8b95a3; --dimmer:#5d6774;
+  --bug:#f0736a; --quirk:#e3b341; --dead:#7d8590; --unknown:#a371f7; --tag:#3fb950;
+  --accent:#58a6ff;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 var(--mono)}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);
+  border-radius:4px;padding:3px 8px;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:disabled{opacity:.4;cursor:default}
+input,textarea,select{font:inherit;color:inherit;background:var(--bg);
+  border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+input:focus,textarea:focus{outline:none;border-color:var(--accent)}
+
+/* ---- chrome ---- */
+header{position:sticky;top:0;z-index:20;background:var(--panel);
+  border-bottom:1px solid var(--line)}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 12px;flex-wrap:wrap}
+.bar.sub{border-top:1px solid var(--line);padding:6px 12px}
+.spacer{flex:1}
+.fname{color:var(--dim)}
+.dirty{color:var(--quirk)}
+.proto{color:var(--dimmer);border:1px solid var(--line);border-radius:3px;
+  padding:1px 5px;font-size:11px;letter-spacing:.06em}
+
+/* ---- filters ---- */
+.tog{padding:2px 7px;font-size:12px;border-radius:99px;opacity:.45}
+.tog.on{opacity:1}
+.tog[data-v=BUG].on{border-color:var(--bug);color:var(--bug)}
+.tog[data-v=QUIRK].on{border-color:var(--quirk);color:var(--quirk)}
+.tog[data-v=DEAD].on{border-color:var(--dead);color:var(--dead)}
+.tog[data-v=UNKNOWN].on{border-color:var(--unknown);color:var(--unknown)}
+.tog[data-v=""].on{border-color:var(--dim);color:var(--fg)}
+.tog.tag.on{border-color:var(--tag);color:var(--tag)}
+.lbl{color:var(--dimmer);font-size:11px;letter-spacing:.06em}
+
+/* ---- groups ---- */
+main{padding:0 12px 40vh}
+.grp{margin-top:18px}
+.grp>h2{position:sticky;top:var(--hh,74px);z-index:10;margin:0;padding:6px 0;
+  background:var(--bg);font-size:13px;font-weight:600;
+  border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:baseline}
+.grp>h2 .n{color:var(--dimmer);font-weight:400}
+
+/* ---- cards ---- */
+.card{border:1px solid var(--line);border-left-width:3px;border-radius:4px;
+  background:var(--panel);margin-top:6px}
+.card[data-v=BUG]{border-left-color:var(--bug)}
+.card[data-v=QUIRK]{border-left-color:var(--quirk)}
+.card[data-v=DEAD]{border-left-color:var(--dead)}
+.card[data-v=UNKNOWN]{border-left-color:var(--unknown)}
+.card[data-v=""]{border-left-color:var(--line)}
+.chead{display:flex;gap:8px;align-items:center;padding:6px 10px;cursor:pointer}
+.chead:hover{background:var(--panel2)}
+.id{color:var(--dimmer)}
+.sym{color:var(--fg)}
+.pill{font-size:11px;padding:0 6px;border-radius:99px;border:1px solid currentColor}
+.pill.BUG{color:var(--bug)} .pill.QUIRK{color:var(--quirk)}
+.pill.DEAD{color:var(--dead)} .pill.UNKNOWN{color:var(--unknown)}
+.tagchip{font-size:11px;color:var(--tag);border:1px solid var(--tag);
+  border-radius:99px;padding:0 6px;opacity:.85}
+.dot{width:6px;height:6px;border-radius:99px;background:var(--dimmer)}
+.body{padding:2px 10px 10px 10px;border-top:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:78px 1fr;gap:2px 10px;margin:8px 0}
+.kv dt{color:var(--dimmer)}
+.kv dd{margin:0;white-space:pre-wrap}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.vbtn{font-size:12px;padding:2px 9px;border-radius:99px;opacity:.5}
+.vbtn:hover{opacity:.9}
+.vbtn.on{opacity:1;font-weight:600}
+.vbtn.BUG.on{border-color:var(--bug);color:var(--bug)}
+.vbtn.QUIRK.on{border-color:var(--quirk);color:var(--quirk)}
+.vbtn.DEAD.on{border-color:var(--dead);color:var(--dead)}
+.vbtn.UNKNOWN.on{border-color:var(--unknown);color:var(--unknown)}
+.tagx{cursor:pointer}
+.tagx:hover{color:var(--bug);border-color:var(--bug)}
+textarea{width:100%;min-height:52px;resize:vertical}
+.sib{color:var(--dimmer);font-size:11px;margin:6px 0 0}
+
+/* ---- modal ---- */
+.mask{position:fixed;inset:0;background:#000a;display:flex;align-items:center;
+  justify-content:center;z-index:50;padding:24px}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:6px;
+  width:min(860px,100%);max-height:100%;overflow:auto;padding:14px}
+.modal h3{margin:0 0 8px;font-size:13px}
+.modal textarea{min-height:280px}
+.warn{color:var(--quirk)}
+.err{color:var(--bug)}
+.empty{color:var(--dimmer);padding:40px 0;text-align:center}
+</style>
+</head>
+
+<body>
+<div x-data="ledger" x-init="init()" x-cloak>
+
+  <header>
+    <div class="bar">
+      <span class="proto">PROTOTYPE</span>
+      <strong>quirk-ledger</strong>
+      <span class="fname" x-text="fileName || '(no file)'"></span>
+      <span class="dirty" x-show="dirty">●</span>
+      <span class="spacer"></span>
+      <button @click="openFile()">Open</button>
+      <button @click="newFile()">New</button>
+      <button @click="save()" :disabled="!dirty && handle">Save</button>
+      <button @click="showImport=true">Import…</button>
+      <button @click="loadSample()" x-show="!findings.length">Sample</button>
+    </div>
+
+    <div class="bar sub">
+      <input type="search" placeholder="search…" x-model="search" style="width:180px">
+      <span class="lbl">VERDICT</span>
+      <template x-for="v in ['BUG','QUIRK','DEAD','UNKNOWN','']" :key="v||'none'">
+        <button class="tog" :data-v="v" :class="{on:verdictFilter.includes(v)}"
+                @click="toggle(verdictFilter,v)" x-text="v||'untriaged'"></button>
+      </template>
+      <span class="lbl">TAG</span>
+      <button class="tog on" @click="tagMode = tagMode === 'all' ? 'any' : 'all'"
+              :title="tagMode === 'all' ? 'must have every selected tag' : 'must have at least one'"
+              x-text="tagMode"></button>
+      <template x-for="t in allTags" :key="t">
+        <button class="tog tag" :class="{on:tagFilter.includes(t)}"
+                @click="toggle(tagFilter,t)" x-text="t"></button>
+      </template>
+      <button class="tog" :class="{on:untaggedOnly}" @click="untaggedOnly=!untaggedOnly">untagged</button>
+      <span class="spacer"></span>
+      <span class="lbl" x-text="`${shown} / ${findings.length}`"></span>
+    </div>
+
+    <div class="bar sub" x-show="allRuns.length">
+      <span class="lbl">GROUP</span>
+      <button class="tog" :class="{on:groupBy==='file'}" @click="groupBy='file'">file</button>
+      <button class="tog" :class="{on:groupBy==='run'}" @click="groupBy='run'">run</button>
+      <span class="lbl">RUN</span>
+      <template x-for="r in allRuns" :key="r">
+        <button class="tog" :class="{on:runFilter.includes(r)}" @click="toggle(runFilter,r)" x-text="r"></button>
+      </template>
+    </div>
+  </header>
+
+  <main>
+    <template x-if="!findings.length">
+      <p class="empty">Open a ledger, Import a hunt, or load the Sample.</p>
+    </template>
+
+    <template x-for="g in groups" :key="g.file">
+      <section class="grp">
+        <h2><span x-text="g.file"></span><span class="n" x-text="g.items.length"></span></h2>
+
+        <template x-for="f in g.items" :key="f.id">
+          <article class="card" :data-v="f.verdict||''">
+
+            <div class="chead" @click="f._open = !f._open">
+              <span class="id" x-text="f.id"></span>
+              <span class="id" x-show="groupBy !== 'file'" x-text="f.file"></span>
+              <span class="sym" x-text="f.symbol || '—'"></span>
+              <span class="pill" :class="f.verdict" x-show="f.verdict" x-text="f.verdict"></span>
+              <template x-for="t in f.tags" :key="t">
+                <span class="tagchip" x-text="t"></span>
+              </template>
+              <span class="dot" x-show="f.notes" title="has notes"></span>
+              <span class="spacer"></span>
+              <span class="id" x-text="f.foundBy === 'human' ? 'human' : ''"></span>
+            </div>
+
+            <div class="body" x-show="f._open">
+              <dl class="kv">
+                <template x-if="f.expected"><dt>Expected</dt></template>
+                <template x-if="f.expected"><dd x-text="f.expected"></dd></template>
+                <template x-if="f.found"><dt>Found</dt></template>
+                <template x-if="f.found"><dd x-text="f.found"></dd></template>
+                <template x-if="f.guess"><dt>Guess</dt></template>
+                <template x-if="f.guess"><dd x-text="f.guess"></dd></template>
+                <template x-if="f.reason"><dt>Reason</dt></template>
+                <template x-if="f.reason"><dd x-text="f.reason"></dd></template>
+                <template x-for="(v,k) in f.extra" :key="k">
+                  <template x-if="true">
+                    <div style="display:contents">
+                      <dt x-text="k"></dt><dd x-text="v"></dd>
+                    </div>
+                  </template>
+                </template>
+              </dl>
+
+              <div class="row">
+                <span class="lbl">VERDICT</span>
+                <template x-for="v in VERDICTS" :key="v">
+                  <button class="vbtn" :class="v + (f.verdict === v ? ' on' : '')"
+                          @click="setVerdict(f,v)" x-text="v"></button>
+                </template>
+                <button class="vbtn" @click="setVerdict(f,null)" x-show="f.verdict">clear</button>
+              </div>
+
+              <div class="row">
+                <span class="lbl">TAGS</span>
+                <template x-for="t in f.tags" :key="t">
+                  <span class="tagchip tagx" @click="dropTag(f,t)" x-text="t + ' ×'"></span>
+                </template>
+                <input placeholder="+tag" style="width:110px"
+                       @keydown.enter.prevent="addTag(f,$event.target.value); $event.target.value=''">
+              </div>
+
+              <div class="row" style="display:block">
+                <span class="lbl">NOTES</span>
+                <textarea x-model="f.notes" @input="dirty=true"
+                          placeholder="human-only — never written by an agent"></textarea>
+              </div>
+
+              <p class="sib" x-text="siblingLine(f)"></p>
+            </div>
+          </article>
+        </template>
+      </section>
+    </template>
+  </main>
+
+  <!-- ---------- import ---------- -->
+  <div class="mask" x-show="showImport" @click.self="showImport=false">
+    <div class="modal">
+      <h3>Import quirk-finder output</h3>
+      <div class="row">
+        <label><input type="checkbox" x-model="migrate"> migrate mode</label>
+        <span class="lbl" x-show="!migrate">agent hunt — verdict / tags / notes in the input are discarded</span>
+        <span class="lbl warn" x-show="migrate">legacy import — verdict + notes are trusted from the file</span>
+        <span class="spacer"></span>
+        <label>cap <input type="number" x-model.number="cap" style="width:60px"></label>
+      </div>
+      <div class="row">
+        <span class="lbl">RUN</span>
+        <input x-model="runName" style="width:320px"
+               :placeholder="defaultRunName(allRuns)">
+        <span class="lbl">the slice you seeded — provenance, set once, never refreshed</span>
+      </div>
+      <div class="row" x-show="migrate">
+        <span class="lbl">found-by</span>
+        <select x-model="migrateFoundBy">
+          <option value="agent">agent</option>
+          <option value="human">human</option>
+        </select>
+      </div>
+      <textarea x-model="importText" placeholder="paste blocks…"></textarea>
+      <div class="row">
+        <button @click="doImport()">Import</button>
+        <button @click="showImport=false">Cancel</button>
+        <span class="lbl" :class="importMsgClass" x-text="importMsg"></span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const VERDICTS = ['BUG','QUIRK','DEAD','UNKNOWN'];
+
+/* ------------------------------------------------------------------
+   parser — tolerant on purpose. Format is early and expected to move.
+   Anchors:  "Q-14  file.ts · symbol"      starts a record body
+             "Q-14 USER NOTES: ..."        starts a free-text note run
+   In a body: "Label: value" at low indent = field; deeper indent = continuation.
+   Unknown labels are preserved in .extra rather than dropped.
+------------------------------------------------------------------ */
+const RE = {
+  notes  : /^\s*(Q-\d+)\s+USER\s+NOTES:\s*(.*)$/i,
+  header : /^\s*(Q-\d+)\s+(.+?)\s*[·•|]\s*(.+?)\s*$/,
+  hdrOnly: /^\s*(Q-\d+)\s+([^\s:]+\.[A-Za-z0-9]+)\s*$/,
+  field  : /^\s{0,3}([A-Za-z][A-Za-z \-]{0,18}):\s*(.*)$/,
+};
+
+function blank(id){
+  return {id, file:'', symbol:'', expected:'', found:'', guess:'', reason:'',
+          extra:{}, _verdict:null, _notes:''};
+}
+
+function parseFindings(text){
+  const lines = String(text).replace(/\r\n?/g,'\n').split('\n');
+  const recs = new Map();
+  const notes = new Map();
+  let mode = null, cur = null, curField = null, buf = null;
+
+  const flushNotes = () => {
+    if (!buf) return;
+    while (buf.lines.length && !buf.lines[buf.lines.length-1].trim()) buf.lines.pop();
+    notes.set(buf.id, buf.lines.join('\n').trim());
+    buf = null;
+  };
+
+  for (const raw of lines){
+    let m;
+
+    if ((m = raw.match(RE.notes))){
+      flushNotes();
+      buf = {id:m[1], lines: m[2].trim() ? [m[2].trim()] : []};
+      mode = 'notes'; cur = null; curField = null;
+      continue;
+    }
+
+    if ((m = raw.match(RE.header)) || (m = raw.match(RE.hdrOnly))){
+      flushNotes();
+      const id = m[1];
+      cur = recs.get(id) || blank(id);
+      cur.file   = (m[2] || '').trim();
+      cur.symbol = (m[3] || '').trim();
+      recs.set(id, cur);
+      mode = 'body'; curField = null;
+      continue;
+    }
+
+    if (mode === 'notes' && buf){ buf.lines.push(raw); continue; }
+
+    if (mode === 'body' && cur){
+      if (!raw.trim()){ curField = null; continue; }
+      if ((m = raw.match(RE.field))){
+        curField = m[1].trim().toLowerCase();
+        setField(cur, curField, m[2].trim());
+      } else if (curField){
+        appendField(cur, curField, raw.trim());
+      }
+    }
+  }
+  flushNotes();
+
+  for (const [id, n] of notes) if (recs.has(id)) recs.get(id)._notes = n;
+  return [...recs.values()];
+}
+
+const KNOWN = {expected:'expected', found:'found', guess:'guess', reason:'reason'};
+
+function setField(rec, key, val){
+  if (KNOWN[key]) rec[KNOWN[key]] = val;
+  else if (key === 'resolved') rec._verdict = val.toUpperCase();
+  else if (key === 'status')   { /* derived from verdict — deliberately dropped */ }
+  else rec.extra[key] = val;
+}
+function appendField(rec, key, val){
+  if (KNOWN[key]) rec[KNOWN[key]] = (rec[KNOWN[key]] + ' ' + val).trim();
+  else if (key === 'resolved' || key === 'status') { /* noop */ }
+  else rec.extra[key] = (rec.extra[key] + ' ' + val).trim();
+}
+
+/* ---------------------------------------------------------------- */
+
+document.addEventListener('alpine:init', () => {
+  Alpine.data('ledger', () => ({
+    VERDICTS,
+    findings: [], handle: null, fileName: '', snapshot: '', dirty: false,
+    search: '', verdictFilter: [], tagFilter: [], runFilter: [],
+    tagMode: 'all', untaggedOnly: false,
+    groupBy: 'file',
+    showImport: false, importText: '', importMsg: '', importMsgClass: 'lbl',
+    migrate: false, migrateFoundBy: 'agent', cap: 25, runName: '',
+
+    init(){
+      const hh = () => document.querySelector('header').offsetHeight;
+      const set = () => document.documentElement.style.setProperty('--hh', hh() + 'px');
+      set(); new ResizeObserver(set).observe(document.querySelector('header'));
+      window.addEventListener('beforeunload', e => { if (this.dirty) e.preventDefault(); });
+    },
+
+    /* ---- derived ---- */
+    get visible(){
+      const needle = this.search.trim().toLowerCase();
+      return this.findings.filter(f => {
+        if (this.verdictFilter.length && !this.verdictFilter.includes(f.verdict || '')) return false;
+        if (this.runFilter.length && !this.runFilter.includes(f.run || '')) return false;
+        if (this.tagFilter.length){
+          const hit = this.tagMode === 'all'
+            ? this.tagFilter.every(t => f.tags.includes(t))
+            : this.tagFilter.some(t => f.tags.includes(t));
+          if (!hit) return false;
+        }
+        if (this.untaggedOnly && f.tags.length) return false;
+        if (!needle) return true;
+        return [f.id,f.file,f.symbol,f.expected,f.found,f.guess,f.reason,f.notes,f.run,
+                f.tags.join(' ')].join(' ').toLowerCase().includes(needle);
+      });
+    },
+    get shown(){ return this.visible.length },
+    get groups(){
+      const byRun = this.groupBy === 'run';
+      const m = new Map();
+      for (const f of this.visible){
+        const k = (byRun ? f.run : f.file) || (byRun ? '(no run)' : '(no file)');
+        if (!m.has(k)) m.set(k, []);
+        m.get(k).push(f);
+      }
+      return [...m.entries()]
+        // runs read newest-first; files read alphabetically
+        .sort((a,b) => byRun ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]))
+        .map(([file, items]) => ({file, items: items.sort((a,b)=>cmpId(a.id,b.id))}));
+    },
+    get allTags(){
+      return [...new Set(this.findings.flatMap(f => f.tags))].sort();
+    },
+    get allRuns(){
+      return [...new Set(this.findings.map(f => f.run).filter(Boolean))].sort().reverse();
+    },
+    siblingLine(f){
+      const n = this.findings.filter(x => x.file === f.file && x.id !== f.id).length;
+      return n ? `${n} other finding${n>1?'s':''} in ${f.file} — check for a twin before resolving.` : '';
+    },
+
+    /* ---- human-only mutations ---- */
+    setVerdict(f, v){ f.verdict = v; this.dirty = true },
+    addTag(f, t){
+      t = String(t||'').trim();
+      if (!t || f.tags.includes(t)) return;
+      f.tags.push(t); this.dirty = true;
+    },
+    dropTag(f, t){ f.tags = f.tags.filter(x => x !== t); this.dirty = true },
+    toggle(arr, v){
+      const i = arr.indexOf(v);
+      i < 0 ? arr.push(v) : arr.splice(i,1);
+    },
+
+    /* ---- file ---- */
+    async openFile(){
+      if (!this.guardDirty()) return;
+      try {
+        const [h] = await window.showOpenFilePicker({
+          types:[{description:'ledger', accept:{'application/json':['.json']}}]
+        });
+        const text = await (await h.getFile()).text();
+        this.adopt(h, text);
+      } catch(e){ if (e.name !== 'AbortError') this.fallbackOpen(); }
+    },
+    fallbackOpen(){
+      const i = document.createElement('input');
+      i.type = 'file'; i.accept = '.json';
+      i.onchange = async () => {
+        const file = i.files[0]; if (!file) return;
+        this.adopt(null, await file.text(), file.name);
+      };
+      i.click();
+    },
+    adopt(h, text, name){
+      const data = JSON.parse(text);
+      this.findings = (data.findings || []).map(hydrate);
+      this.handle = h;
+      this.fileName = name || (h ? h.name : '');
+      this.snapshot = text;
+      this.dirty = false;
+    },
+    newFile(){
+      if (!this.guardDirty()) return;
+      this.findings = []; this.handle = null; this.fileName = '';
+      this.snapshot = ''; this.dirty = false;
+    },
+    serialize(){
+      return JSON.stringify({version:1, findings: this.findings.map(strip)}, null, 2);
+    },
+    async save(){
+      const out = this.serialize();
+      if (!this.handle){
+        if (window.showSaveFilePicker){
+          try {
+            this.handle = await window.showSaveFilePicker({
+              suggestedName: this.fileName || 'ledger.json',
+              types:[{description:'ledger', accept:{'application/json':['.json']}}]
+            });
+            this.fileName = this.handle.name;
+          } catch(e){ if (e.name === 'AbortError') return; }
+        } else {
+          return this.download(out);
+        }
+      }
+      // read-compare-write. no merging — whole-file writes are all the API does.
+      if (this.snapshot){
+        const cur = await (await this.handle.getFile()).text();
+        if (cur !== this.snapshot){
+          if (!confirm('File changed on disk since it was opened.\n\nOK = discard your edits and reload.\nCancel = keep editing (nothing written).')) return;
+          this.adopt(this.handle, cur);
+          return;
+        }
+      }
+      if (this.handle.queryPermission){
+        let p = await this.handle.queryPermission({mode:'readwrite'});
+        if (p !== 'granted') p = await this.handle.requestPermission({mode:'readwrite'});
+        if (p !== 'granted') return this.download(out);
+      }
+      const w = await this.handle.createWritable();
+      await w.write(out); await w.close();
+      this.snapshot = out; this.dirty = false;
+    },
+    download(out){
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([out], {type:'application/json'}));
+      a.download = this.fileName || 'ledger.json';
+      a.click(); URL.revokeObjectURL(a.href);
+      this.snapshot = out; this.dirty = false;
+    },
+    guardDirty(){
+      return !this.dirty || confirm('Unsaved changes will be lost. Continue?');
+    },
+
+    /* ---- import ----
+       The boundary is what makes "human-only" enforceable rather than an
+       honor system: in hunt mode the app stamps provenance and refuses
+       verdict / tags / notes from the input, whatever the input says. */
+    doImport(){
+      let parsed;
+      try { parsed = parseFindings(this.importText); }
+      catch(e){ return this.msg('parse failed: ' + e.message, 'err'); }
+      if (!parsed.length) return this.msg('no findings recognised', 'err');
+
+      let batch = parsed, capped = 0;
+      if (this.cap > 0 && parsed.length > this.cap){
+        if (!confirm(`${parsed.length} findings, cap is ${this.cap}.\n\nOK = import first ${this.cap}.\nCancel = import all ${parsed.length}.`)){
+          // import all
+        } else {
+          batch = parsed.slice(0, this.cap);
+          capped = parsed.length - this.cap;
+        }
+      }
+
+      const byId = new Map(this.findings.map(f => [f.id, f]));
+      const run = this.runName.trim() || defaultRunName(this.allRuns);
+      let added = 0, updated = 0;
+
+      for (const p of batch){
+        const agentFields = {
+          file: p.file, symbol: p.symbol, expected: p.expected,
+          found: p.found, guess: p.guess, reason: p.reason, extra: p.extra,
+        };
+        const existing = byId.get(p.id);
+        if (existing){
+          // never destroy: agent-owned fields refresh, human-owned survive
+          Object.assign(existing, agentFields);
+          if (this.migrate){
+            if (!existing.verdict && VERDICTS.includes(p._verdict)) existing.verdict = p._verdict;
+            if (!existing.notes && p._notes) existing.notes = p._notes;
+          }
+          updated++;
+        } else {
+          const f = hydrate({
+            id: p.id, ...agentFields, run,
+            verdict: this.migrate && VERDICTS.includes(p._verdict) ? p._verdict : null,
+            notes:   this.migrate ? p._notes : '',
+            tags:    [],
+            foundBy: this.migrate ? this.migrateFoundBy : 'agent',
+          });
+          this.findings.push(f);
+          byId.set(f.id, f);
+          added++;
+        }
+      }
+
+      this.dirty = true;
+      this.importText = '';
+      this.runName = '';
+      this.showImport = false;
+      this.msg('', 'lbl');
+      const tail = capped ? ` · ${capped} left uncapped-out` : '';
+      console.log(`[ledger] +${added} new, ${updated} refreshed${tail}`);
+    },
+    msg(t, c){ this.importMsg = t; this.importMsgClass = c === 'err' ? 'lbl err' : 'lbl' },
+
+    loadSample(){
+      this.importText = SAMPLE; this.migrate = false; this.showImport = true;
+    },
+  }));
+});
+
+function hydrate(o){
+  return {
+    id: o.id, file: o.file || '', symbol: o.symbol || '',
+    expected: o.expected || '', found: o.found || '', guess: o.guess || '',
+    reason: o.reason || '', extra: o.extra || {},
+    verdict: VERDICTS.includes(o.verdict) ? o.verdict : null,
+    tags: Array.isArray(o.tags) ? o.tags.slice() : [],
+    notes: o.notes || '',
+    run: o.run || '',
+    foundBy: o.foundBy === 'human' ? 'human' : 'agent',
+    _open: false,
+  };
+}
+function strip(f){
+  const {_open, ...rest} = f;
+  return rest;
+}
+function defaultRunName(existing){
+  const day = new Date().toISOString().slice(0,10);
+  const n = existing.filter(r => r.startsWith(day)).length + 1;
+  return `${day} hunt ${n}`;
+}
+function cmpId(a,b){
+  const na = +String(a).replace(/\D/g,''), nb = +String(b).replace(/\D/g,'');
+  return (na||0) - (nb||0) || String(a).localeCompare(String(b));
+}
+
+const SAMPLE = `Q-14  scheduler.ts · retryWithBackoff
+Expected:  jitter on every attempt
+Found:     jitter skipped on attempt 1
+Guess:     NO IDEA
+Reason:    first attempt races the health check; jitter there
+           made the race intermittent instead of never
+Status:    CLOSED
+Resolved:  QUIRK
+
+Q-14 USER NOTES: check whether the health check still exists
+
+Q-15  scheduler.ts · drainQueue
+Expected:  queue drains before shutdown
+Found:     shutdown returns while drain is still awaiting
+Guess:     missing await
+Status:    FLAGGED
+
+Q-15 USER NOTES:
+
+Q-16  scheduler.ts · nextRunAt
+Expected:  UTC throughout
+Found:     one Date() constructed in local time
+Guess:     copy-paste from the old cron path
+Status:    FLAGGED
+
+Q-16 USER NOTES:
+
+Q-22  invoice-sync.ts · reconcile
+Expected:  partial failures roll back
+Found:     partial writes committed, no compensating action
+Guess:     no transaction boundary here at all
+Status:    FLAGGED
+
+Q-22 USER NOTES:
+
+Q-23  invoice-sync.ts · mapLineItems
+Expected:  unmapped codes throw
+Found:     unmapped codes silently become null
+Guess:     deliberate? there is a comment two files away
+Status:    FLAGGED
+
+Q-23 USER NOTES:
+`;
+</script>
+<style>[x-cloak]{display:none!important}</style>
+</body>
+</html>

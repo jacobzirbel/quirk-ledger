@@ -1,0 +1,343 @@
+Q-14  scheduler.ts · retryWithBackoff
+Expected:  jitter on every attempt
+Found:     jitter skipped on attempt 1
+Guess:     NO IDEA
+Reason:    first attempt races the health check; jitter there
+           made the race intermittent instead of never
+Status:    CLOSED
+Resolved:  QUIRK
+
+Q-14 USER NOTES: check whether the health check still exists
+
+Q-15  scheduler.ts · drainQueue
+Expected:  queue drains before shutdown resolves
+Found:     shutdown resolves while drain is still awaiting
+Guess:     missing await on the drain promise
+Status:    FLAGGED
+
+Q-15 USER NOTES:
+
+Q-16  scheduler.ts · nextRunAt
+Expected:  UTC throughout
+Found:     one Date() constructed in local time
+Guess:     copy-paste from the old cron path
+Refs:      lib/date.ts has a utcNow() nobody calls here
+Status:    FLAGGED
+
+Q-16 USER NOTES:
+
+Q-17  scheduler.ts · cancelJob
+Expected:  cancelling a finished job is a no-op
+Found:     throws JobNotRunning, and two callers do not catch it
+Guess:     the throw predates the two callers
+Status:    FLAGGED
+
+Q-17 USER NOTES:
+
+Q-22  invoice-sync.ts · reconcile
+Expected:  partial failures roll back
+Found:     partial writes committed, no compensating action
+Guess:     no transaction boundary in this path at all
+Risk:      high — money
+Status:    FLAGGED
+
+Q-22 USER NOTES:
+
+Q-23  invoice-sync.ts · mapLineItems
+Expected:  unmapped codes throw
+Found:     unmapped codes silently become null
+Guess:     deliberate? there is a comment two files away that
+           reads like it was meant to explain this
+Status:    FLAGGED
+
+Q-23 USER NOTES:
+
+Q-24  invoice-sync.ts · fetchPage
+Expected:  pagination terminates on empty page
+Found:     terminates on page.length < limit
+Guess:     works until the API returns a short non-final page
+Status:    FLAGGED
+
+Q-24 USER NOTES:
+
+Q-25  invoice-sync.ts · syncAll
+Expected:  one sync at a time
+Found:     no lock; two timers can overlap on a slow run
+Guess:     the run used to be fast enough that it never overlapped
+Status:    FLAGGED
+
+Q-25 USER NOTES:
+
+Q-31  auth/session.ts · refreshIfStale
+Expected:  stale check uses server time
+Found:     uses client clock
+Guess:     NO IDEA
+Confidence: low — may be intentional for offline
+Status:    FLAGGED
+
+Q-31 USER NOTES:
+
+Q-32  auth/session.ts · destroySession
+Expected:  clears both the cookie and the in-memory cache
+Found:     clears the cookie only
+Guess:     cache was added later
+Status:    FLAGGED
+
+Q-32 USER NOTES:
+
+Q-33  auth/session.ts · currentUser
+Expected:  throws when unauthenticated
+Found:     returns a frozen anonymous user object
+Guess:     deliberate, but every caller null-checks anyway
+Status:    CLOSED
+Resolved:  QUIRK
+
+Q-33 USER NOTES:
+
+Q-38  auth/token-refresh.ts · scheduleRefresh
+Expected:  one timer per session
+Found:     a new timer per call, old one never cleared
+Guess:     leak under repeated login
+Status:    FLAGGED
+
+Q-38 USER NOTES:
+
+Q-39  auth/token-refresh.ts · onRefreshFailure
+Expected:  backs off then retries
+Found:     retries immediately, forever, on 401
+Guess:     401 was probably meant to be terminal here
+Risk:      will hammer the auth service during an outage
+Status:    FLAGGED
+
+Q-39 USER NOTES:
+
+Q-44  api/client.ts · request
+Expected:  timeout applies to the whole request
+Found:     timeout applies to headers only; body can hang
+Guess:     fetch semantics, not our bug — but ours to handle
+Status:    FLAGGED
+
+Q-44 USER NOTES:
+
+Q-45  api/client.ts · buildUrl
+Expected:  query params encoded
+Found:     encoded, except arrays get joined with a raw comma
+Guess:     NO IDEA
+Status:    FLAGGED
+
+Q-45 USER NOTES:
+
+Q-46  api/client.ts · parseResponse
+Expected:  non-JSON responses surface as an error
+Found:     empty body returns undefined and callers destructure it
+Guess:     204 path was never exercised
+Status:    FLAGGED
+
+Q-46 USER NOTES:
+
+Q-47  api/client.ts · interceptors
+Expected:  interceptors run in registration order
+Found:     run in reverse; one comment says "order matters"
+Guess:     the comment and the code disagree, unclear which is right
+Status:    FLAGGED
+
+Q-47 USER NOTES:
+
+Q-52  api/retry.ts · withRetry
+Expected:  shares the backoff policy with the scheduler
+Found:     a second, slightly different backoff implementation
+Guess:     duplicate of the scheduler path
+Refs:      scheduler.ts retryWithBackoff
+Status:    FLAGGED
+
+Q-52 USER NOTES:
+
+Q-53  api/retry.ts · isRetryable
+Expected:  429 is retryable
+Found:     429 not in the list; 500 and 502 are
+Guess:     list predates the rate limiter
+Status:    FLAGGED
+
+Q-53 USER NOTES:
+
+Q-58  billing/proration.ts · prorate
+Expected:  rounds half up
+Found:     rounds half to even, inconsistent with the invoice total
+Guess:     toFixed vs the money helper
+Risk:      off-by-a-cent, visible to customers
+Status:    FLAGGED
+
+Q-58 USER NOTES:
+
+Q-59  billing/proration.ts · daysInPeriod
+Expected:  handles DST transitions
+Found:     assumes 24h days
+Guess:     NO IDEA
+Status:    FLAGGED
+
+Q-59 USER NOTES:
+
+Q-60  billing/proration.ts · applyCredit
+Expected:  credit cannot exceed the balance
+Found:     no clamp; a negative invoice is representable
+Guess:     validated upstream, maybe
+Status:    FLAGGED
+
+Q-60 USER NOTES:
+
+Q-61  billing/proration.ts · prorateUpgrade
+Expected:  shares rounding with prorate()
+Found:     a third rounding path, own toFixed call
+Guess:     same family as Q-58
+Status:    FLAGGED
+
+Q-61 USER NOTES:
+
+Q-66  billing/tax.ts · resolveRate
+Expected:  falls back to the country rate
+Found:     falls back to 0
+Guess:     silent zero-tax on an unknown region
+Risk:      high
+Status:    FLAGGED
+
+Q-66 USER NOTES:
+
+Q-67  billing/tax.ts · isExempt
+Expected:  exemption requires a verified certificate
+Found:     any non-empty certificate string passes
+Status:    FLAGGED
+
+Q-67 USER NOTES:
+
+Q-71  ui/date-range-picker.ts · onPresetSelect
+Expected:  emits once per selection
+Found:     emits twice — once from the click, once from the model write
+Guess:     the model write is not guarded
+Status:    CLOSED
+Resolved:  BUG
+
+Q-71 USER NOTES:
+
+Q-72  ui/date-range-picker.ts · clampToBounds
+Expected:  clamps both ends
+Found:     clamps the start only
+Guess:     NO IDEA
+Status:    FLAGGED
+
+Q-72 USER NOTES:
+
+Q-73  ui/date-range-picker.ts · formatLabel
+Expected:  respects the locale
+Found:     hardcoded en-US
+Guess:     nobody has asked yet
+Status:    FLAGGED
+
+Q-73 USER NOTES:
+
+Q-78  ui/table-virtualizer.ts · measureRow
+Expected:  measures once per row
+Found:     re-measures on every scroll frame
+Guess:     the cache key includes the scroll offset
+Status:    FLAGGED
+
+Q-78 USER NOTES:
+
+Q-79  ui/table-virtualizer.ts · onResize
+Expected:  debounced
+Found:     debounce is created inside the handler, so it never debounces
+Guess:     classic
+Status:    FLAGGED
+
+Q-79 USER NOTES:
+
+Q-80  ui/table-virtualizer.ts · scrollToIndex
+Expected:  works before first render
+Found:     silently no-ops; no error, no queue
+Guess:     NO IDEA
+Status:    FLAGGED
+
+Q-80 USER NOTES:
+
+Q-85  workers/export-queue.ts · enqueue
+Expected:  bounded queue
+Found:     unbounded array; OOM is reachable from user input
+Guess:     the bound was in the old worker
+Risk:      high
+Status:    FLAGGED
+
+Q-85 USER NOTES:
+
+Q-86  workers/export-queue.ts · processOne
+Expected:  failed jobs go to the dead-letter path
+Found:     failed jobs are logged and dropped
+Guess:     the dead-letter path exists but nothing writes to it
+Status:    FLAGGED
+
+Q-86 USER NOTES:
+
+Q-87  workers/export-queue.ts · shutdown
+Expected:  waits for in-flight jobs
+Found:     clears the array and returns
+Guess:     same family as Q-15
+Status:    FLAGGED
+
+Q-87 USER NOTES:
+
+Q-92  migrations/2024-11-backfill.ts · run
+Expected:  idempotent
+Found:     re-running duplicates rows; no guard, no marker
+Guess:     ran once, nobody thought about twice
+Status:    FLAGGED
+
+Q-92 USER NOTES:
+
+Q-93  migrations/2024-11-backfill.ts
+Expected:  batched writes
+Found:     one write per row across ~400k rows
+Guess:     never ran at production scale
+Status:    FLAGGED
+
+Q-93 USER NOTES:
+
+Q-97  lib/money.ts · add
+Expected:  rejects mixed currencies
+Found:     adds the numbers, keeps the left currency
+Guess:     NO IDEA
+Risk:      high — silently wrong, not loud
+Status:    FLAGGED
+
+Q-97 USER NOTES:
+
+Q-98  lib/money.ts · fromString
+Expected:  rejects malformed input
+Found:     parseFloat, so "12abc" becomes 12
+Guess:     NO IDEA
+Status:    FLAGGED
+
+Q-98 USER NOTES:
+
+Q-99  lib/money.ts · format
+Expected:  matches the rounding used in billing
+Found:     a fourth rounding path
+Guess:     same family as Q-58 and Q-61
+Status:    FLAGGED
+
+Q-99 USER NOTES:
+
+Q-104  lib/deep-merge.ts · deepMerge
+Expected:  arrays replace
+Found:     arrays concat, and the source array is mutated
+Guess:     two separate problems in one function
+Status:    FLAGGED
+
+Q-104 USER NOTES:
+
+Q-105  lib/deep-merge.ts · deepMerge
+Expected:  prototype keys are skipped
+Found:     __proto__ is merged like any other key
+Guess:     prototype pollution, reachable if this ever sees
+           user-supplied JSON — unclear whether it does
+Risk:      high if reachable
+Status:    FLAGGED
+
+Q-105 USER NOTES:
